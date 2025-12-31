@@ -141,8 +141,7 @@ export default function PlayerPage() {
     setGenerating(false)
   }
 
-  async function createPlayer(e: React.FormEvent) {
-    e.preventDefault()
+  async function createPlayer() {
 
     let characterImageUrl: string | null = null
 

@@ -36,13 +36,13 @@ export interface Database {
     Tables: {
       players: {
         Row: Player
-        Insert: Omit<Player, 'id' | 'created_at'>
-        Update: Partial<Omit<Player, 'id' | 'created_at'>>
+        Insert: Partial<Player>
+        Update: Partial<Player>
       }
       sessions: {
         Row: Session
-        Insert: Omit<Session, 'id' | 'created_at'>
-        Update: Partial<Omit<Session, 'id' | 'created_at'>>
+        Insert: Partial<Session>
+        Update: Partial<Session>
       }
     }
   }
