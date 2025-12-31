@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Player, Session } from '@/lib/types'
+import { Player, Session, getLevelFromXp } from '@/lib/types'
 import { GameBackground, HealthBar, GameButton, GamePanel, GameInput } from '@/components/GameUI'
 
 const DM_PASSWORD = process.env.NEXT_PUBLIC_DM_PASSWORD || 'eldenring'
@@ -113,9 +113,27 @@ export default function DMPage() {
     if (distributeXp && session.current_enemy?.xp) {
       const xpPerPlayer = Math.floor(session.current_enemy.xp / sessionPlayers.length)
       for (const player of sessionPlayers) {
-        await supabase.from('players').update({
-          xp: (player.xp || 0) + xpPerPlayer
-        }).eq('id', player.id)
+        const currentXp = player.xp || 0
+        const currentLevel = player.level || getLevelFromXp(currentXp)
+        const newXp = currentXp + xpPerPlayer
+        const newLevel = getLevelFromXp(newXp)
+
+        if (newLevel > currentLevel) {
+          // Level up! Increase max HP by 15% per level gained and restore to full
+          const levelsGained = newLevel - currentLevel
+          const hpMultiplier = Math.pow(1.15, levelsGained)
+          const newMaxHp = Math.floor(player.max_hp * hpMultiplier)
+          await supabase.from('players').update({
+            xp: newXp,
+            level: newLevel,
+            max_hp: newMaxHp,
+            current_hp: newMaxHp
+          }).eq('id', player.id)
+        } else {
+          await supabase.from('players').update({
+            xp: newXp
+          }).eq('id', player.id)
+        }
       }
     }
 
@@ -348,7 +366,7 @@ export default function DMPage() {
                       <div className="text-center sm:text-left">
                         <h3 className="text-xl font-bold text-amber-400">{player.character_name}</h3>
                         <p className="text-gray-400">{player.player_name} - {player.race} {player.class}</p>
-                        <p className="text-sm">⭐ {player.xp || 0} XP | 💰 {player.money || 0} gold</p>
+                        <p className="text-sm">🎖️ Lv.{player.level || 1} | ⭐ {player.xp || 0} XP | 💰 {player.money || 0} gold</p>
                       </div>
                       <GameButton onClick={() => deletePlayer(player.id)} variant="danger" className="!py-1 !px-3 text-sm">
                         Delete

@@ -4,7 +4,7 @@ export const dynamic = 'force-dynamic'
 
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { Player, Session } from '@/lib/types'
+import { Player, Session, getXpToNextLevel } from '@/lib/types'
 import { GameBackground, HealthBar, CharacterSelectCard, ItemCard, GameButton, GamePanel, GameInput, GameSelect } from '@/components/GameUI'
 
 const CLASSES = [
@@ -37,6 +37,7 @@ export default function PlayerPage() {
   const [generatedImageData, setGeneratedImageData] = useState<{ base64: string; mimeType: string } | null>(null)
 
   const [characterBackground, setCharacterBackground] = useState('')
+  const [creating, setCreating] = useState(false)
   const [newItem, setNewItem] = useState('')
   const [newThrowableName, setNewThrowableName] = useState('')
   const [newThrowableQty, setNewThrowableQty] = useState(1)
@@ -87,12 +88,36 @@ export default function PlayerPage() {
     const file = e.target.files?.[0]
     if (!file) return
 
+    // Compress image for mobile compatibility
+    const img = new Image()
     const reader = new FileReader()
-    reader.onload = () => {
-      const result = reader.result as string
-      setPhotoPreview(result)
-      const base64 = result.split(',')[1]
-      setPhotoBase64(base64)
+
+    reader.onload = (event) => {
+      img.onload = () => {
+        const canvas = document.createElement('canvas')
+        const maxSize = 1024
+        let width = img.width
+        let height = img.height
+
+        if (width > height && width > maxSize) {
+          height = (height * maxSize) / width
+          width = maxSize
+        } else if (height > maxSize) {
+          width = (width * maxSize) / height
+          height = maxSize
+        }
+
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        ctx?.drawImage(img, 0, 0, width, height)
+
+        const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.8)
+        setPhotoPreview(compressedDataUrl)
+        const base64 = compressedDataUrl.split(',')[1]
+        setPhotoBase64(base64)
+      }
+      img.src = event.target?.result as string
     }
     reader.readAsDataURL(file)
   }
@@ -144,7 +169,7 @@ export default function PlayerPage() {
   }
 
   async function createPlayer() {
-
+    setCreating(true)
     let characterImageUrl: string | null = null
 
     if (generatedImageData) {
@@ -173,6 +198,7 @@ export default function PlayerPage() {
       image: characterImageUrl,
       background: characterBackground || null,
       xp: 0,
+      level: 1,
       money: 0,
       healing_potions: 5,
     }).select().single()
@@ -180,6 +206,7 @@ export default function PlayerPage() {
     if (error) {
       console.log('Create player error:', error)
       alert('Failed to create character: ' + error.message)
+      setCreating(false)
       return
     }
 
@@ -188,6 +215,7 @@ export default function PlayerPage() {
       setShowCreate(false)
       resetForm()
     }
+    setCreating(false)
   }
 
   function resetForm() {
@@ -202,6 +230,7 @@ export default function PlayerPage() {
     setGeneratedImage(null)
     setGeneratedImageData(null)
     setCharacterBackground('')
+    setCreating(false)
   }
 
   async function updatePlayer(updates: Partial<Player>) {
@@ -389,10 +418,18 @@ export default function PlayerPage() {
                 <div className="flex flex-col sm:flex-row gap-4 mt-6 justify-center">
                   <GameButton
                     onClick={createPlayer}
-                    disabled={!playerName || !characterName}
+                    disabled={!playerName || !characterName || creating}
                     variant="success"
                   >
-                    Create Character
+                    {creating ? (
+                      <span className="flex items-center gap-2">
+                        <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
+                          <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+                          <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                        </svg>
+                        Creating...
+                      </span>
+                    ) : 'Create Character'}
                   </GameButton>
                   <GameButton
                     onClick={() => { setShowCreate(false); resetForm() }}
@@ -445,7 +482,24 @@ export default function PlayerPage() {
           {/* Character Name */}
           <h1 className="text-3xl md:text-4xl font-bold text-amber-400 mb-1">{currentPlayer.character_name}</h1>
           <p className="text-gray-400">{currentPlayer.race} {currentPlayer.class}</p>
-          <p className="text-sm mb-4">⭐ {currentPlayer.xp || 0} XP | 💰 {currentPlayer.money || 0} gold</p>
+          <div className="flex items-center gap-3 mb-2">
+            <span className="text-lg font-bold text-purple-400">🎖️ Lv.{currentPlayer.level || 1}</span>
+            <span className="text-gray-400">|</span>
+            <span className="text-sm">💰 {currentPlayer.money || 0} gold</span>
+          </div>
+          {/* XP Progress Bar */}
+          <div className="w-full max-w-xs mb-4">
+            <div className="flex justify-between text-xs text-gray-400 mb-1">
+              <span>⭐ {currentPlayer.xp || 0} XP</span>
+              <span>{getXpToNextLevel(currentPlayer.xp || 0).current} / {getXpToNextLevel(currentPlayer.xp || 0).needed} to next level</span>
+            </div>
+            <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all duration-500"
+                style={{ width: `${getXpToNextLevel(currentPlayer.xp || 0).progress}%` }}
+              />
+            </div>
+          </div>
 
           {/* Large Character Image */}
           <div className="w-full max-w-md mx-auto mb-4">
